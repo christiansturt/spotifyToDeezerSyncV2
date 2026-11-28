@@ -1,0 +1,4 @@
+requests>=2.32,<3
+python-dotenv>=1.0,<2
+rapidfuzz>=3.13,<4
+deezer-python-gql>=0.1,<1
