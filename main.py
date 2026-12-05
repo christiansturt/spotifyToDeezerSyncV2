@@ -99,7 +99,7 @@ def search_with_retry(dz, query, matches, search_cache):
 
     for attempt in range(len(delays) + 1):
         try:
-            time.sleep(2)
+            time.sleep(0.5)
             return dz.search_tracks(query)
 
         except Exception as exc:
@@ -551,37 +551,93 @@ def sync(
         for track in deezer_add:
             print(f"  + {print_track(track)}")
 
+ 
     elif deezer_add:
 
-        answer = input(
-            "\nApply these changes? [y/N] "
-        ).strip().lower()
+        print(f"\n{len(deezer_add)} tracks are available to add to Deezer.")
+        print("You will be prompted individually for each track.")
+        print("\nA = Add | S = Skip | Q = Quit")
 
-        if answer == "y":
+        added_count = 0
+        skipped_count = 0
 
-            log(f"Adding {len(deezer_add)} tracks to Deezer...")
+        for i, track in enumerate(deezer_add, 1):
 
-            for i, track in enumerate(deezer_add, 1):
+            print("\n" + "-" * 65)
+            print(f"Track {i} of {len(deezer_add)}")
+            print(f"Title : {track.title}")
+            print(f"Artist: {track.artist}")
+            print(f"Album : {track.album or 'Unknown'}")
+            print(f"Deezer ID: {track.id}")
+            print("-" * 65)
 
+            while True:
+                answer = input("[A]dd / [S]kip / [Q]uit: ").strip().lower()
+
+                if answer in ("a", "s", "q"):
+                    break
+
+                print("Please enter A, S or Q.")
+
+            if answer == "q":
+                print("\nSynchronisation stopped.")
+                break
+
+            if answer == "s":
+                skipped_count += 1
+                print("Skipped.")
+                continue
+
+            # Add the track to Deezer.
+            try:
+                print("Adding track to Deezer...")
                 dz.add_favourite(track.id)
 
-                if i % 20 == 0:
-                    log(
-                        f"  added {i}/{len(deezer_add)} to Deezer"
+                # Retrieve the current favourites to verify the addition.
+                print("Checking Deezer favourites...")
+                current_favourites = dz.get_favourite_tracks()
+
+                favourite_ids = {
+                    str(t.id) for t in current_favourites
+                }
+
+                if str(track.id) in favourite_ids:
+                    print("SUCCESS: Track confirmed in Deezer favourites.")
+
+                    added_count += 1
+
+                    # Update the local cache immediately.
+                    deezer_tracks.append(track)
+
+                    save_deezer_cache([
+                        asdict(t)
+                        for t in unique_tracks(deezer_tracks)
+                    ])
+
+                else:
+                    print(
+                        "WARNING: Deezer accepted the request, "
+                        "but the track was not found in favourites."
                     )
+                    print("Stopping to avoid possible duplicate additions.")
+                    break
 
-            # Update local Deezer cache after successful additions.
-            deezer_tracks.extend(deezer_add)
-            save_deezer_cache([
-                asdict(t) for t in unique_tracks(deezer_tracks)
-            ])
+            except Exception as exc:
+                print(f"ERROR adding/verifying track: {exc}")
+                print("Stopping synchronisation. Progress is saved.")
+                break
 
-            print("Changes applied.")
-            log("Deezer cache updated.")
+        print("\n" + "=" * 65)
+        print("Synchronisation summary")
+        print(f"Added and verified: {added_count}")
+        print(f"Skipped:            {skipped_count}")
+        print("=" * 65)
 
-        else:
+        log(
+            f"Interactive sync finished: "
+            f"{added_count} added, {skipped_count} skipped."
+        )
 
-            print("Cancelled. No changes were made.")
 
     else:
 

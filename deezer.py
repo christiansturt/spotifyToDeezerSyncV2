@@ -186,6 +186,20 @@ class DeezerClient:
                     except ValueError:
                         continue
 
+
+                if "not my problem" in query.lower():
+                    print("\n=== DEEZER SEARCH DEBUG ===")
+                    print(f"Query: {query}")
+                    print(f"Results returned: {len(result)}")
+
+                    for track in result:
+                        print(
+                            f"  {track.title} - {track.artist} "
+                            f"(ID: {track.id})"
+                        )
+
+                    print("===========================\n")
+
                 return result
 
         return self._run(search())
