@@ -45,7 +45,76 @@ def pick(d: dict[str, Any], *names: str) -> Any:
             return d[name]
     return None
 
+
 def normalise_track(obj: Any) -> Track:
+    d = dump_model(obj)
+
+    if not isinstance(d, dict):
+        raise ValueError(f"Invalid Deezer track data: {d!r}")
+
+    track = d.get("track")
+
+    if not isinstance(track, dict):
+        track = d
+
+    if not isinstance(track, dict):
+        raise ValueError(f"Invalid Deezer track structure: {track!r}")
+
+    # Deezer uses contributors.edges for its artists
+    artists = (
+        track.get("contributors")
+        or track.get("artists")
+        or track.get("artist")
+        or []
+    )
+
+    if isinstance(artists, dict):
+        artists = artists.get("edges") or artists.get("items") or [artists]
+
+    artist_names = []
+
+    for artist in artists or []:
+        if not isinstance(artist, dict):
+            if isinstance(artist, str):
+                artist_names.append(artist)
+            continue
+
+        node = artist.get("node") or artist
+
+        if not isinstance(node, dict):
+            continue
+
+        name = pick(node, "name", "display_name")
+
+        if name:
+            artist_names.append(str(name))
+
+    album = track.get("album") or {}
+
+    if isinstance(album, dict):
+        album_name = pick(
+            album, "title", "name", "display_title"
+        ) or ""
+    else:
+        album_name = str(album)
+
+    track_id = pick(track, "id", "track_id", "trackId")
+    title = pick(track, "title", "name") or ""
+    isrc = pick(track, "isrc", "ISRC")
+
+    if track_id is None:
+        raise ValueError(
+            f"Could not find track ID in Deezer response: {track}"
+        )
+
+    return Track(
+        id=str(track_id),
+        title=str(title),
+        artists=tuple(artist_names),
+        album=str(album_name),
+        isrc=str(isrc) if isrc else None,
+    )
+
     d = dump_model(obj)
 
     track = d.get("track") if isinstance(d, dict) and isinstance(d.get("track"), dict) else d
@@ -165,7 +234,25 @@ class DeezerClient:
                 page = await client.search(query=query)
                 raw = dump_model(page)
 
-                tracks = raw.get("tracks") or {}
+                if not isinstance(raw, dict):
+                    print(
+                        f"WARNING: Unexpected Deezer search response "
+                        f"for '{query}': {raw!r}"
+                    )
+                    return []
+
+                # Deezer search results are nested under "results".
+                search_data = raw.get("results") or raw
+
+                if not isinstance(search_data, dict):
+                    print(
+                        f"WARNING: Invalid Deezer search data "
+                        f"for '{query}': {search_data!r}"
+                    )
+                    return []
+
+                tracks = search_data.get("tracks") or {}
+
                 edges = (
                     tracks.get("edges", [])
                     if isinstance(tracks, dict)
@@ -186,7 +273,7 @@ class DeezerClient:
                     except ValueError:
                         continue
 
-
+                # Temporary diagnostic output.
                 if "not my problem" in query.lower():
                     print("\n=== DEEZER SEARCH DEBUG ===")
                     print(f"Query: {query}")

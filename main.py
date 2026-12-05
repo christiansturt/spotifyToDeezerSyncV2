@@ -99,7 +99,7 @@ def search_with_retry(dz, query, matches, search_cache):
 
     for attempt in range(len(delays) + 1):
         try:
-            time.sleep(0.5)
+            time.sleep(0.1)
             return dz.search_tracks(query)
 
         except Exception as exc:
@@ -374,7 +374,7 @@ def sync(
 
             cached_result = search_cache.get(source.id)
 
-            if cached_result is not None:
+            if isinstance(cached_result, dict):
 
                 if cached_result.get("status") == "matched":
 
@@ -622,10 +622,14 @@ def sync(
                     print("Stopping to avoid possible duplicate additions.")
                     break
 
-            except Exception as exc:
-                print(f"ERROR adding/verifying track: {exc}")
-                print("Stopping synchronisation. Progress is saved.")
-                break
+            # except Exception as exc:
+            #     print(f"ERROR adding/verifying track: {exc}")
+            #     print("Stopping synchronisation. Progress is saved.")
+            #     break
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                return 1
 
         print("\n" + "=" * 65)
         print("Synchronisation summary")
@@ -728,5 +732,12 @@ def main() -> int:
         return 1
 
 
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import traceback
+
+    try:
+        raise SystemExit(main())
+    except Exception:
+        traceback.print_exc()
+        input("Press Enter to exit...")
